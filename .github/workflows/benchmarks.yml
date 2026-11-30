@@ -1,0 +1,154 @@
+name: benchmarks
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  posix:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: gcc-x64
+            compiler: g++-14
+            architecture: -m64
+            sourcefile: benchmark_push_back.cpp
+            compileroptions: -std=c++20 -O3 -DNDEBUG
+            outputfile: benchmark
+            reportdir: gcc-x64
+            os: ubuntu-24.04
+
+          - name: clang-x64
+            compiler: clang++-18
+            architecture: -m64
+            sourcefile: benchmark_push_back.cpp
+            compileroptions: -std=c++20 -O3 -DNDEBUG
+            outputfile: benchmark
+            reportdir: clang-x64
+            os: ubuntu-24.04
+
+          - name: clang-arm64
+            compiler: clang++
+            architecture: -m64
+            sourcefile: benchmark_push_back.cpp
+            compileroptions: -std=c++20 -O3 -DNDEBUG
+            outputfile: benchmark
+            reportdir: clang-arm64
+            os: macos-15
+
+    runs-on: ${{matrix.os}}
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install packages
+        if: matrix.install
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{matrix.install}}
+      - name: Install Boost
+        run: |
+          cd $GITHUB_WORKSPACE
+          git clone -b develop --depth 1 https://github.com/boostorg/boost.git boost-root
+          cd boost-root
+          git submodule update --init --depth 1 --jobs 8
+          ./bootstrap.sh
+          ./b2 -d0 headers
+      - name: Install virtual_vector
+        run: |
+          cd $GITHUB_WORKSPACE
+          git clone -b develop --depth 1 https://github.com/joaquintides/virtual_vector.git virtual_vector-root
+      - name: Compile
+        run: |
+          cd $GITHUB_WORKSPACE
+          ${{matrix.compiler}} --version
+          ${{matrix.compiler}} virtual_vector-root/benchmark/${{matrix.sourcefile}} ${{matrix.architecture}} ${{matrix.compileroptions}} -o ${{matrix.outputfile}} -I$GITHUB_WORKSPACE/virtual_vector-root/include -I$GITHUB_WORKSPACE/boost-root
+      - name: Set reportfile name
+        run: |
+          echo "REPORT_FILE=${{matrix.reportdir}}/${{matrix.sourcefile}}.csv" >> $GITHUB_ENV
+      - name: Run benchmarks
+        run: |
+          mkdir -p ${{matrix.reportdir}}
+          echo "running benchmarks and saving to "${REPORT_FILE}
+          ./${{matrix.outputfile}} | tee ${REPORT_FILE}
+      - name: Push benchmark results to repo
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global user.name 'joaquintides'
+          git config --global user.email 'joaquintides@users.noreply.github.com'
+          git add ${{matrix.reportdir}}
+          git stash -- ${{matrix.reportdir}}
+          git pull
+          git stash pop
+          git add ${{matrix.reportdir}}
+          git commit -m "updated benchmark results"
+          git push
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: vs-x64
+            compiler: cl
+            architecture: x64
+            sourcefile: benchmark_push_back.cpp
+            compileroptions: /std:c++20 /O2 /D "NDEBUG" /EHsc /MD /Fe:benchmark.exe
+            outputfile: benchmark.exe
+            reportdir: vs-x64
+            os: windows-2025
+
+    runs-on: ${{matrix.os}}
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Boost
+        shell: cmd
+        run: |
+          cd %GITHUB_WORKSPACE%
+          git clone -b develop --depth 1 https://github.com/boostorg/boost.git boost-root
+          cd boost-root
+          git submodule update --init --depth 1 --jobs 8
+          cmd /c bootstrap.bat
+          .\b2.exe -d0 headers
+      - name: Install virtual_vector
+        shell: cmd
+        run: |
+          cd %GITHUB_WORKSPACE%
+          git clone -b develop --depth 1 https://github.com/joaquintides/virtual_vector.git virtual_vector-root
+      - name: Compile
+        shell: cmd
+        run: |
+          cd %GITHUB_WORKSPACE%
+          for /f "usebackq delims=" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvarsall.bat" ${{matrix.architecture}}
+          set INCLUDE=%INCLUDE%;%GITHUB_WORKSPACE%\virtual_vector-root\include;%GITHUB_WORKSPACE%\boost-root
+          ${{matrix.compiler}} virtual_vector-root\benchmark\${{matrix.sourcefile}} ${{matrix.compileroptions}}
+      - name: Set reportfile name
+        shell: pwsh
+        run: |
+          echo "REPORT_FILE=${{matrix.reportdir}}\${{matrix.sourcefile}}.csv" >> $env:GITHUB_ENV
+      # pwsh, not powershell: Windows PowerShell's tee writes UTF-16
+      - name: Run benchmark
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force ${{matrix.reportdir}} | Out-Null
+          echo "running benchmarks and saving to $env:REPORT_FILE"
+          ./${{matrix.outputfile}} | tee $env:REPORT_FILE
+      - name: Push benchmark results to repo
+        shell: pwsh
+        run: |
+          git config --global --add safe.directory "$env:GITHUB_WORKSPACE"
+          git config --global user.name 'joaquintides'
+          git config --global user.email 'joaquintides@users.noreply.github.com'
+          git add ${{matrix.reportdir}}
+          git stash -- ${{matrix.reportdir}}
+          git pull
+          git stash pop
+          git add ${{matrix.reportdir}}
+          git commit -m "updated benchmark results"
+          git push

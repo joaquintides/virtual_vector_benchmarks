@@ -5,6 +5,8 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - README.md
 
 permissions:
   contents: write
@@ -68,16 +70,6 @@ jobs:
           cd $GITHUB_WORKSPACE
           ${{matrix.compiler}} --version
           ${{matrix.compiler}} virtual_vector-root/benchmark/${{matrix.sourcefile}} ${{matrix.architecture}} ${{matrix.compileroptions}} -o ${{matrix.outputfile}} -I$GITHUB_WORKSPACE/virtual_vector-root/include -I$GITHUB_WORKSPACE/boost-root
-      - name: Generate assembly
-        run: |
-          cd $GITHUB_WORKSPACE
-          ${{matrix.compiler}} virtual_vector-root/benchmark/${{matrix.sourcefile}} ${{matrix.architecture}} ${{matrix.compileroptions}} -S -fno-asynchronous-unwind-tables -o ${{matrix.name}}.s -I$GITHUB_WORKSPACE/virtual_vector-root/include -I$GITHUB_WORKSPACE/boost-root
-          c++filt < ${{matrix.name}}.s > ${{matrix.name}}.demangled.s
-      - name: Upload assembly
-        uses: actions/upload-artifact@v6
-        with:
-          name: asm-${{matrix.name}}
-          path: ${{matrix.name}}*.s
       - name: Set reportfile name
         run: |
           echo "REPORT_FILE=${{matrix.reportdir}}/${{matrix.sourcefile}}.csv" >> $GITHUB_ENV

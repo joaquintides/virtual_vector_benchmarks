@@ -91,13 +91,18 @@ jobs:
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           git config --global user.name 'joaquintides'
           git config --global user.email 'joaquintides@users.noreply.github.com'
-          git add ${{matrix.reportdir}}
-          git stash -- ${{matrix.reportdir}}
-          git pull
-          git stash pop
-          git add ${{matrix.reportdir}}
-          git commit -m "updated benchmark results"
-          git push
+          cp ${REPORT_FILE} "$RUNNER_TEMP/report.csv"
+          for i in 1 2 3 4 5; do
+            git fetch -q origin
+            git reset -q --hard origin/${{github.ref_name}}
+            mkdir -p ${{matrix.reportdir}}
+            cp "$RUNNER_TEMP/report.csv" ${REPORT_FILE}
+            git add ${REPORT_FILE}
+            git commit -q -m "updated benchmark results"
+            if git push -q; then exit 0; fi
+            sleep 5
+          done
+          exit 1
 
   windows:
     strategy:
@@ -152,13 +157,19 @@ jobs:
       - name: Push benchmark results to repo
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           git config --global --add safe.directory "$env:GITHUB_WORKSPACE"
           git config --global user.name 'joaquintides'
           git config --global user.email 'joaquintides@users.noreply.github.com'
-          git add ${{matrix.reportdir}}
-          git stash -- ${{matrix.reportdir}}
-          git pull
-          git stash pop
-          git add ${{matrix.reportdir}}
-          git commit -m "updated benchmark results"
-          git push
+          Copy-Item $env:REPORT_FILE "$env:RUNNER_TEMP\report.csv"
+          for ($i = 1; $i -le 5; $i++) {
+            git fetch -q origin
+            git reset -q --hard origin/${{github.ref_name}}
+            New-Item -ItemType Directory -Force ${{matrix.reportdir}} | Out-Null
+            Copy-Item "$env:RUNNER_TEMP\report.csv" $env:REPORT_FILE
+            git add $env:REPORT_FILE
+            git commit -q -m "updated benchmark results"
+            try { git push -q; exit 0 } catch { Start-Sleep 5 }
+          }
+          exit 1

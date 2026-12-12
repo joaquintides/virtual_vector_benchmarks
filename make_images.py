@@ -111,7 +111,12 @@ for table in tables:
             handlelength=1, handleheight=1)
 
   fig.tight_layout()
+  # Thin frame around the whole image (README HTML can't add borders).
+  # Half the line falls outside the canvas: ~3 px remain at full size,
+  # ~1 px when shown at width 440.
+  fig.patch.set_edgecolor("#" + AXIS_COLOR)
+  fig.patch.set_linewidth(2)
   path = os.path.join(args.out_dir, file_name(table))
-  fig.savefig(path, facecolor="white")
+  fig.savefig(path, facecolor="white", edgecolor=fig.patch.get_edgecolor())
   plt.close(fig)
   print("written", path)
